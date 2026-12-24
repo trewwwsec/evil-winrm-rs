@@ -11,6 +11,12 @@ pub enum WinrmError {
     /// HTTP transport error from `reqwest` (connection refused, timeout, TLS, etc.).
     #[error("WinRM HTTP error: {0}")]
     Http(reqwest::Error),
+    /// A TCP connection to the WinRM endpoint or its proxy failed.
+    #[error("TCP connection failed: {0}")]
+    TcpConnect(#[source] std::io::Error),
+    /// A TLS handshake with the WinRM endpoint or its proxy failed.
+    #[error("TLS handshake failed: {0}")]
+    TlsHandshake(#[source] std::io::Error),
     /// Authentication was rejected by the server (bad credentials, unexpected
     /// HTTP status during NTLM handshake, missing headers).
     #[error("WinRM auth failed: {0}")]

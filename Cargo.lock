@@ -874,6 +874,7 @@ dependencies = [
  "reqwest",
  "roxmltree",
  "rpassword",
+ "rustls",
  "rustyline",
  "serde",
  "serde_json",

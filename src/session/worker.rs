@@ -32,6 +32,7 @@ impl Session {
                 }
             }
             let _state_guard = StateGuard(worker_alive.clone());
+            let (port, use_tls) = (config.port, config.use_tls);
             let prepared = match super::open::client(&host, config, credentials).await {
                 Ok(prepared) => prepared,
                 Err(error) => {
@@ -58,8 +59,9 @@ impl Session {
                 live_receive,
             } = match open {
                 Ok(p) => p,
-                Err(e) => {
-                    let _ = ready_tx.send(Err(e));
+                Err(error) => {
+                    let error = super::open::connection_error(&host, port, use_tls, error);
+                    let _ = ready_tx.send(Err(error));
                     return;
                 }
             };

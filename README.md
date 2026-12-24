@@ -18,6 +18,8 @@ evil-winrm-rs -i windows.example.test -u 'DOMAIN\user' --ssl --verify-tls
 evil-winrm-rs --help
 ```
 
+Connection errors show the attempted scheme, host, and port, and identify TCP, TLS, or authentication failures when the cause is known.
+
 Inside the shell, run `menu` for helpers. Tab completes commands and paths; Ctrl+C stops the current command or transfer.
 
 ### Interactive Windows executables

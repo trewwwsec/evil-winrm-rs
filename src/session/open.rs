@@ -2,12 +2,13 @@
 use super::{Output, host::HostBuffer, limits::OutputBudget, transport::Transport};
 #[cfg(feature = "kerberos")]
 use anyhow::Context;
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use psrp_rs::{Pipeline, RunspacePool};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use winrm_rs::{WinrmClient, WinrmConfig, WinrmCredentials};
+use std::{error::Error, io};
+use winrm_rs::{WinrmClient, WinrmConfig, WinrmCredentials, WinrmError};
 pub(super) struct PreparedClient {
     pub client: WinrmClient,
     _keytab_cache: Option<tempfile::NamedTempFile>,
@@ -138,4 +139,73 @@ pub(super) async fn runspace(
         initial_functions,
         live_receive,
     })
+}
+
+pub(super) fn connection_error(
+    host: &str,
+    port: u16,
+    use_tls: bool,
+    error: anyhow::Error,
+) -> anyhow::Error {
+    let scheme = if use_tls { "https" } else { "http" };
+    let endpoint = if host.contains(':') && !host.starts_with('[') {
+        format!("{scheme}://[{}]:{port}", host.escape_debug())
+    } else {
+        format!("{scheme}://{}:{port}", host.escape_debug())
+    };
+    match error.downcast_ref::<WinrmError>() {
+        Some(WinrmError::Http(http)) => http_connection_error(http, &endpoint),
+        Some(WinrmError::TcpConnect(cause)) => {
+            anyhow!("TCP connection to {endpoint} failed: {cause}")
+        }
+        Some(WinrmError::TlsHandshake(cause)) => {
+            anyhow!("TLS handshake while connecting to {endpoint} failed: {cause}")
+        }
+        // Some authentication errors carry an arbitrary server response body.
+        // Do not echo it, since it may contain credentials or tokens.
+        Some(WinrmError::AuthFailed(_) | WinrmError::Ntlm(_) | WinrmError::CredSsp(_)) => {
+            anyhow!("WinRM authentication negotiation failed at {endpoint}")
+        }
+        _ => error.context(format!("opening WinRM session at {endpoint}")),
+    }
+}
+
+fn http_connection_error(error: &reqwest::Error, endpoint: &str) -> anyhow::Error {
+    if let Some(status) = error.status() {
+        return match status.as_u16() {
+            401 | 403 => anyhow!("WinRM authentication failed at {endpoint}: HTTP {status}"),
+            _ => anyhow!("WinRM request to {endpoint} returned HTTP {status}"),
+        };
+    }
+    if error.is_dns() {
+        return anyhow!("DNS lookup failed for WinRM endpoint {endpoint}");
+    }
+
+    let mut source = error.source();
+    let mut socket_error = None;
+    while let Some(cause) = source {
+        let io_error = cause.downcast_ref::<io::Error>();
+        if let Some(tls_error) = cause.downcast_ref::<rustls::Error>() {
+            return anyhow!("TLS handshake while connecting to {endpoint} failed: {tls_error}");
+        }
+        if let Some(io_error) = io_error.filter(|io| io.raw_os_error().is_some()) {
+            socket_error = Some(io_error);
+        }
+        // io::Error::source delegates to the inner error's source, which can
+        // skip nested wrappers or the Rustls error itself.
+        source = io_error
+            .and_then(io::Error::get_ref)
+            .map(|inner| inner as &dyn Error)
+            .or_else(|| cause.source());
+    }
+
+    match (error.is_connect(), error.is_timeout(), socket_error) {
+        (true, true, _) => anyhow!("Connection to WinRM endpoint {endpoint} timed out"),
+        (true, false, Some(socket_error)) => {
+            anyhow!("TCP connection to {endpoint} failed: {socket_error}")
+        }
+        (true, false, None) => anyhow!("Connection to WinRM endpoint {endpoint} failed"),
+        (false, true, _) => anyhow!("WinRM request to {endpoint} timed out"),
+        (false, false, _) => anyhow!("WinRM HTTP request to {endpoint} failed"),
+    }
 }

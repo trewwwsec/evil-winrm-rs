@@ -37,6 +37,7 @@ md-5 = "0.11"
 psrp-rs = "=2.0.2"
 rpassword = "7"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "socks"] }
+rustls = { version = "0.23", default-features = false }
 # Cooperative terminal signal handling leaves SIGINT available to Tokio while
 # a remote pipeline is running.
 rustyline = { version = "17", features = ["derive", "signal-hook"] }

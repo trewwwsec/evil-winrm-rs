@@ -38,7 +38,7 @@ mod tunnel {
     async fn tcp(host: &str, port: u16) -> Result<Stream, WinrmError> {
         let stream = TcpStream::connect((host.trim_matches(['[', ']']), port))
             .await
-            .map_err(|_| invalid("proxy/target TCP connection failed"))?;
+            .map_err(WinrmError::TcpConnect)?;
         stream.set_nodelay(true).ok();
         Ok(Box::new(stream))
     }
@@ -110,7 +110,7 @@ mod tunnel {
                 tokio_rustls::TlsConnector::from(Arc::new(config))
                     .connect(name, stream)
                     .await
-                    .map_err(|_| invalid("proxy TLS negotiation failed"))?,
+                    .map_err(WinrmError::TlsHandshake)?,
             );
         }
         if matches!(proxy.scheme(), "http" | "https") {

@@ -362,17 +362,15 @@ impl CredSspConnection {
             ),
         )
         .await
-        .map_err(|_| {
-            WinrmError::AuthFailed("CredSSP proxy/target connection timed out".into())
-        })??;
+        .map_err(|_| WinrmError::TcpConnect(std::io::ErrorKind::TimedOut.into()))??;
 
         let stream = tokio::time::timeout(
             std::time::Duration::from_secs(connect_timeout_secs),
             connector.connect(server_name, tcp),
         )
         .await
-        .map_err(|_| WinrmError::AuthFailed("CredSSP outer TLS connection timed out".into()))?
-        .map_err(|e| WinrmError::AuthFailed(format!("CredSSP outer TLS: {e}")))?;
+        .map_err(|_| WinrmError::TlsHandshake(std::io::ErrorKind::TimedOut.into()))?
+        .map_err(WinrmError::TlsHandshake)?;
 
         Ok(Self {
             stream,
