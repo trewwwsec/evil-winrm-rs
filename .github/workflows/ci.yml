@@ -24,7 +24,7 @@ jobs:
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.99.0
         with:
           components: rustfmt, clippy
@@ -67,7 +67,7 @@ jobs:
       RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check tag version before building
         run: |
           python3 - <<'PY'
@@ -141,7 +141,7 @@ jobs:
           binary='target/${{ matrix.target }}/release/evil-winrm-rs'
           if [ '${{ matrix.target }}' = 'x86_64-pc-windows-gnu' ]; then binary="$binary.exe"; fi
           python3 .github/scripts/package-release.py --source . --binary "$binary" --target '${{ matrix.target }}' --output artifacts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.target }}
           path: artifacts/*
@@ -161,7 +161,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           merge-multiple: true
