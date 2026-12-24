@@ -10,7 +10,6 @@ use std::sync::atomic::AtomicBool;
 use winrm_rs::{WinrmClient, WinrmConfig, WinrmCredentials};
 pub(super) struct PreparedClient {
     pub client: WinrmClient,
-    _ticket: Option<tempfile::NamedTempFile>,
     _keytab_cache: Option<tempfile::NamedTempFile>,
     pub max_send_bytes: usize,
 }
@@ -61,22 +60,12 @@ pub(super) async fn client(
     {
         config.kerberos_hostname = Some(name.trim_end_matches('.').to_ascii_lowercase());
     }
-    let ticket = config
-        .kerberos_ccache
-        .as_deref()
-        .map(crate::ticket::prepare)
-        .transpose()?
-        .flatten();
-    if let Some(file) = &ticket {
-        config.kerberos_ccache = Some(file.path().to_string_lossy().into_owned());
-    }
     let max_send_bytes = (config.max_envelope_size as usize).saturating_sub(8192) / 4 * 3;
     let client = WinrmClient::new(config, credentials)?;
     #[cfg(not(feature = "kerberos"))]
     let keytab_cache: Option<tempfile::NamedTempFile> = None;
     Ok(PreparedClient {
         client,
-        _ticket: ticket,
         _keytab_cache: keytab_cache,
         max_send_bytes,
     })

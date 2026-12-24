@@ -1,5 +1,4 @@
 //! Interactive shell entry points and focused implementation modules.
-mod assemblies;
 mod completion;
 mod dispatch;
 mod editor;

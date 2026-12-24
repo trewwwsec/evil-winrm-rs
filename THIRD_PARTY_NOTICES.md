@@ -2,13 +2,7 @@
 
 The application is LGPL-3.0-or-later. Vendored crates retain their own licenses, included in their directories. The dependency versions are recorded in `Cargo.lock`.
 
-## Evil-WinRM helpers
-
-The PowerShell files in `assets/powershell/` come from [Evil-WinRM revision 64d8e0f962d239643c4efadacce9f716bd5cb775](https://github.com/Hackplayers/evil-winrm/blob/64d8e0f962d239643c4efadacce9f716bd5cb775/evil-winrm.rb), licensed LGPL-3.0-or-later. Original helper author attributions are preserved in the scripts where present. No Ruby source is executed.
-
-The Donut helper calls the loader's public `Inject` method so the requested process ID is honored. Identifier and character-expression template expansion is implemented in Rust.
-
-The compatibility baseline also used [evil-winrm-py revision bb5710eb268d6aa136117529f71a92ca821c0fda](https://github.com/adityatelange/evil-winrm-py/tree/bb5710eb268d6aa136117529f71a92ca821c0fda).
+This project descends from [Evil-WinRM revision 64d8e0f962d239643c4efadacce9f716bd5cb775](https://github.com/Hackplayers/evil-winrm/blob/64d8e0f962d239643c4efadacce9f716bd5cb775/evil-winrm.rb), licensed LGPL-3.0-or-later. The compatibility baseline also used [evil-winrm-py revision bb5710eb268d6aa136117529f71a92ca821c0fda](https://github.com/adityatelange/evil-winrm-py/tree/bb5710eb268d6aa136117529f71a92ca821c0fda).
 
 ## Vendored crates
 

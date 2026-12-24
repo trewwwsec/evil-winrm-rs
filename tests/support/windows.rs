@@ -1,8 +1,5 @@
 use anyhow::{Context, Result, bail};
-use evil_winrm_rs::{
-    cli::{parse_hash, split_username},
-    session::Session,
-};
+use evil_winrm_rs::{cli::split_username, session::Session};
 use winrm_rs::{AuthMethod, WinrmConfig, WinrmCredentials};
 
 pub async fn connect() -> Result<Session> {
@@ -24,11 +21,8 @@ pub async fn connect_with_idle_timeout(idle_timeout_secs: Option<u64>) -> Result
     let tls = get("WINRM_TLS").is_some_and(|s| s == "1")
         || matches!(auth, AuthMethod::Certificate | AuthMethod::CredSsp);
     let (domain, user) = split_username(&get("WINRM_USER").unwrap_or_default());
-    let mut credentials =
+    let credentials =
         WinrmCredentials::new(user, get("WINRM_PASSWORD").unwrap_or_default(), domain);
-    if let Some(hash) = get("WINRM_HASH") {
-        credentials.nt_hash = Some(zeroize::Zeroizing::new(parse_hash(&hash)?));
-    }
     let config = WinrmConfig {
         port: get("WINRM_PORT")
             .map(|p| p.parse())

@@ -1,6 +1,5 @@
 use super::menu::{BUILTINS, helper_available};
 use super::{
-    assemblies::donut_loader_blocked_by_amsi,
     completion::{
         RemoteEntry, test_local_candidates as local_candidates,
         test_remote_candidates as remote_candidates, words::*,
@@ -9,19 +8,6 @@ use super::{
     scripts::read_script,
 };
 use crate::command::arguments;
-
-#[test]
-fn recognizes_amsi_blocked_donut_loader_errors() {
-    assert!(donut_loader_blocked_by_amsi(&anyhow::anyhow!(
-        "Exception calling \"Load\": ... An attempt was made to load a program with an incorrect format."
-    )));
-    assert!(donut_loader_blocked_by_amsi(&anyhow::anyhow!(
-        "Could not load file or assembly '12288 bytes loaded from ...'"
-    )));
-    assert!(!donut_loader_blocked_by_amsi(&anyhow::anyhow!(
-        "Process with an Id of 999999 is not running."
-    )));
-}
 
 #[test]
 fn explicit_remote_command_paths_and_quoted_invocation() {

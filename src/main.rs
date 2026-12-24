@@ -38,10 +38,6 @@ fn main() {
     std::process::exit(code);
 }
 fn run(args: &mut cli::Cli) -> Result<RunResult> {
-    #[cfg(unix)]
-    if args.control.daemon_child {
-        nix::unistd::setsid().context("detaching broker session")?;
-    }
     tracing_subscriber::fmt()
         .with_env_filter(if args.debug {
             "evil_winrm_rs=debug,winrm_rs=debug,psrp_rs=debug"
@@ -52,63 +48,11 @@ fn run(args: &mut cli::Cli) -> Result<RunResult> {
         .with_writer(std::io::stderr)
         .init();
     let runtime = tokio::runtime::Runtime::new()?;
-    if args.control.daemon || args.control.broker {
-        #[cfg(feature = "mcp")]
-        {
-            if args.control.broker {
-                return evil_winrm_rs::broker::cli::run(&runtime, args);
-            }
-            if args.control.detach {
-                evil_winrm_rs::broker::daemon::detach(args)?;
-                evil_winrm_rs::broker::cli::login_after_detach(&runtime, args)?;
-            } else {
-                runtime.block_on(evil_winrm_rs::broker::daemon::serve(args))?;
-            }
-            return Ok(RunResult {
-                code: 0,
-                report: None,
-            });
-        }
-        #[cfg(not(feature = "mcp"))]
-        {
-            anyhow::bail!("broker support requires the mcp build feature");
-        }
-    }
-    if args.mcp {
-        #[cfg(feature = "mcp")]
-        {
-            runtime.block_on(evil_winrm_rs::mcp::serve(
-                args.mcp_host.clone(),
-                args.mcp_port,
-            ))?;
-            return Ok(RunResult {
-                code: 0,
-                report: None,
-            });
-        }
-        #[cfg(not(feature = "mcp"))]
-        {
-            anyhow::bail!("rebuild with the mcp feature enabled");
-        }
-    }
     let profile = evil_winrm_rs::cli::connect_profile(args)?;
     let session = runtime
         .block_on(profile.connect())
         .context("establishing PowerShell runspace")?;
-    let result = if let Some(bind) = args.control.socks {
-        runtime
-            .block_on(evil_winrm_rs::socks::serve(
-                profile,
-                bind,
-                args.control.socks_max_connections as usize,
-            ))
-            .map(|()| RunResult {
-                code: 0,
-                report: None,
-            })
-    } else {
-        shell::run(&runtime, session.clone(), args)
-    };
+    let result = shell::run(&runtime, session.clone(), args);
     let closed = runtime.block_on(session.close());
     let mut outcome = result?;
     if let Err(error) = closed {

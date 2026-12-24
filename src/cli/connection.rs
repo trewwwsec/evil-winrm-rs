@@ -1,5 +1,5 @@
 //! Resolve authentication and transport settings, then initialize PSRP session state.
-use super::credentials::{parse_hash, read_password_line, split_username};
+use super::credentials::{read_password_line, split_username};
 use super::{Authentication, Cli, Encryption};
 use anyhow::{Context, Result, bail};
 use std::io::IsTerminal;
@@ -25,10 +25,10 @@ impl Cli {
         if self.uri.contains(['?', '#', '\r', '\n']) {
             bail!("invalid WSMan URI path");
         }
-        for path in [&self.scripts, &self.executables].into_iter().flatten() {
-            if !path.is_dir() {
-                bail!("{} is not a directory", path.display());
-            }
+        if let Some(path) = &self.scripts
+            && !path.is_dir()
+        {
+            bail!("{} is not a directory", path.display());
         }
         let kerberos_options =
             self.kerberos || self.realm.is_some() || self.ccache.is_some() || self.keytab.is_some();
@@ -66,9 +66,6 @@ impl Cli {
         {
             bail!("--tls-server-name must be a DNS hostname");
         }
-        if self.hash.is_some() && auth != Authentication::Ntlm {
-            bail!("--hash requires NTLM authentication");
-        }
         if auth == Authentication::Kerberos && !cfg!(feature = "kerberos") {
             bail!("rebuild with the kerberos feature enabled");
         }
@@ -92,13 +89,9 @@ impl Cli {
         if let Some(cache) = &self.ccache {
             let data =
                 std::fs::read(cache).with_context(|| format!("reading {}", cache.display()))?;
-            if !data.starts_with(&[5, 4])
-                && !data.starts_with(&[5, 3])
-                && data.first() != Some(&0x76)
-            {
-                bail!("unrecognized Kerberos ticket format");
+            if !data.starts_with(&[5, 4]) && !data.starts_with(&[5, 3]) {
+                bail!("--ccache requires a Kerberos credential cache file");
             }
-            // Per-client selection avoids mutating process-wide Kerberos state in MCP mode.
         }
         if (matches!(
             auth,
@@ -120,7 +113,6 @@ impl Cli {
             self.password = Some(read_password_line(std::io::BufReader::new(file))?);
         }
         if self.password.is_none()
-            && self.hash.is_none()
             && auth != Authentication::Certificate
             && !kerberos
             && !self.no_pass
@@ -135,11 +127,8 @@ impl Cli {
         {
             username = format!("{username}@{realm}");
         }
-        let mut credentials =
+        let credentials =
             WinrmCredentials::new(username, self.password.take().unwrap_or_default(), domain);
-        if let Some(hash) = &self.hash {
-            credentials.nt_hash = Some(zeroize::Zeroizing::new(parse_hash(hash)?));
-        }
         let config = WinrmConfig {
             operation_timeout_secs: self.operation_timeout,
             connect_timeout_secs: self.connect_timeout,

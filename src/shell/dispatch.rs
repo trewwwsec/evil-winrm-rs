@@ -1,9 +1,8 @@
 //! Dispatch shell helpers; ordinary PowerShell passes through unchanged.
 use super::{
-    assemblies::{donut_loader_blocked_by_amsi, load_assembly, stage_bytes, unstage_bytes},
     completion::words::explicit_remote_path,
     menu::menu_help,
-    output::{CommandSink, cancellable, command_output, emit, print_output, script_output},
+    output::{CommandSink, command_output, emit, print_output, script_output},
     paths::{SCRIPT_EXTENSIONS, has_extension, local_path, resolve_local},
     scripts::{read_script, read_script_source, script_invocation},
 };
@@ -77,19 +76,7 @@ pub(super) async fn execute_line_to(
     if session.jea
         && matches!(
             name.as_str(),
-            "services"
-                | "upload"
-                | "download"
-                | "loadps"
-                | "runps"
-                | "loaddll"
-                | "runexe"
-                | "interactive"
-                | "invoke-binary"
-                | "dll-loader"
-                | "donut-loader"
-                | "bypass-4msi"
-                | "patch-etw"
+            "services" | "upload" | "download" | "loadps" | "runps" | "interactive"
         )
     {
         bail!("{name} requires scripting and is unavailable in JEA mode");
@@ -112,11 +99,6 @@ pub(super) async fn execute_line_to(
             let script = if name == "loadps" { format!(". {{\n{script}\n}}") } else { script_invocation(&script, &words[2..]) };
             script_output(session,&script,log).await?;
         }
-        "loaddll"|"runexe"|"invoke-binary" => {
-            let words = arguments(line)?; if words.len() < 2 { bail!("usage: {name} <local_file> [arguments...]"); }
-            let path = resolve_local(&words[1],args.executables.as_deref());
-            emit(&load_assembly(session,&path,name=="loaddll",&words[2..]).await?,log)?;
-        }
         "interactive" => {
             if log.capture || log.status || !std::io::stdin().is_terminal() {
                 bail!("interactive requires a terminal session");
@@ -125,34 +107,6 @@ pub(super) async fn execute_line_to(
             let words = super::native::parse_invocation(invocation)?;
             super::native::run(session, &words, log.log).await?;
         }
-        "dll-loader" => {
-            crate::helpers::install_dll_loader(session).await?;
-            print_output(command_output(session,line,false,log).await?,log,!args.no_colors && std::io::stderr().is_terminal())?;
-        }
-        "donut-loader" => {
-            let words=arguments(line)?;
-            let pid=words.iter().position(|w|w.eq_ignore_ascii_case("-process_id")).and_then(|i|words.get(i+1));
-            let file=words.iter().position(|w|w.eq_ignore_ascii_case("-donutfile")).and_then(|i|words.get(i+1));
-            crate::helpers::install_donut_loader(session).await?;
-            if let (Some(pid),Some(file))=(pid,file) {
-                let path=resolve_local(file,args.executables.as_deref());
-                let id=stage_bytes(session,&path).await?;
-                let command=format!("Donut-Loader -process_id ({pid}) -donutfile ([Convert]::ToBase64String($global:{id}.ToArray()))");
-                let mut result=session.raw(&command).await;
-                // Defender AMSI-scans assemblies loaded with Assembly.Load(byte[]),
-                // which makes the embedded loader fail with an opaque
-                // BadImageFormatException. Patch AMSI once and retry rather than
-                // requiring an explicit Bypass-4MSI first.
-                if matches!(&result, Err(error) if donut_loader_blocked_by_amsi(error)) {
-                    crate::helpers::patch_amsi(session).await?;
-                    result=session.raw(&command).await;
-                }
-                unstage_bytes(session,&id).await;
-                emit(&result?,log)?;
-            } else { print_output(cancellable(session,"Donut-Loader").await?,log,!args.no_colors && std::io::stderr().is_terminal())?; }
-        }
-        "bypass-4msi" => emit(&crate::helpers::patch_amsi_and_etw(session).await?,log)?,
-        "patch-etw" => emit(&crate::helpers::patch_etw(session).await?,log)?,
         _ => {
             if args.scripts.is_some()
                 && let Ok(words) = arguments(line)

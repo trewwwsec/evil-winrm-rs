@@ -236,7 +236,7 @@ impl Drop for Transport {
     }
 }
 
-#[cfg(all(test, feature = "mcp"))]
+#[cfg(test)]
 mod cancellation_tests;
 
 #[cfg(test)]

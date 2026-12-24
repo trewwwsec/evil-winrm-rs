@@ -6,14 +6,7 @@ pub(super) const BUILTINS: &[&str] = &[
     "download",
     "loadps",
     "runps",
-    "loaddll",
-    "runexe",
     "interactive",
-    "Invoke-Binary",
-    "Dll-Loader",
-    "Donut-Loader",
-    "Bypass-4MSI",
-    "Patch-ETW",
     "clear",
     "cls",
     "exit",
@@ -47,36 +40,18 @@ pub(super) fn menu_help(jea: bool) -> String {
             ][..],
         ),
         (
-            "Managed assemblies and services",
-            &[
-                ("loaddll <local.dll>", "Import managed assembly cmdlets"),
-                (
-                    "runexe <local.exe> [args...]",
-                    "Run a managed assembly entry point",
-                ),
-                ("Invoke-Binary <local.exe> [args...]", "Alias for runexe"),
-                ("Dll-Loader <mode> -path <remote>", "Load a managed DLL"),
-                ("services", "List services and their executable paths"),
-            ][..],
-        ),
-        (
-            "Additional helpers",
-            &[("Donut-Loader", ""), ("Bypass-4MSI", ""), ("Patch-ETW", "")][..],
+            "Services",
+            &[("services", "List services and their executable paths")][..],
         ),
     ] {
         text.push_str(&format!("\n{section}\n"));
         for (usage, description) in commands {
             if jea {
                 text.push_str(&format!("  {usage} (Disabled in JEA)\n"));
-            } else if description.is_empty() {
-                text.push_str(&format!("  {usage}\n"));
             } else {
                 text.push_str(&format!("  {usage:<39} {description}\n"));
             }
         }
-    }
-    if !jea {
-        text.push_str("\nDll-Loader modes: -local, -http, -smb.\n");
     }
     text.push_str("\nRun PowerShell commands directly; use Get-Command to browse them.\nTab completes commands and paths. Quote paths containing spaces.\n");
     if !jea {

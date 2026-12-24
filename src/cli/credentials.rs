@@ -38,15 +38,3 @@ pub fn split_username(user: &str) -> (String, String) {
         None => (String::new(), user.into()), // UPNs are passed intact for NTLM.
     }
 }
-
-pub fn parse_hash(input: &str) -> Result<[u8; 16]> {
-    let hash = input.rsplit_once(':').map_or(input, |(_, nt)| nt);
-    if hash.len() != 32 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
-        bail!("NT hash must contain exactly 32 hexadecimal characters");
-    }
-    let mut value = [0; 16];
-    for (i, out) in value.iter_mut().enumerate() {
-        *out = u8::from_str_radix(&hash[i * 2..i * 2 + 2], 16)?;
-    }
-    Ok(value)
-}

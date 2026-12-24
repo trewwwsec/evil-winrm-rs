@@ -4,11 +4,7 @@
 
 # evil-winrm-rs
 
-A native Rust WinRM shell for Linux and Windows. Persistent PowerShell sessions, file transfers, script and assembly helpers, tab completion and multiline input—without a Ruby or Python runtime.
-
-Also includes resumable/compressed transfers, proxy support, JSON output and remote exit codes, a session broker shared by CLI and MCP clients, and SOCKS5 forwarding through Windows.
-
-**[Download](https://github.com/botnetbuddies/evil-winrm-rs/releases/latest)** · [Documentation](https://github.com/botnetbuddies/evil-winrm-rs/wiki) · [Authentication](https://github.com/botnetbuddies/evil-winrm-rs/wiki/Connections-and-authentication)
+This administration-only branch provides authenticated WinRM and PowerShell sessions, resumable and compressed file transfers, and an interactive terminal on Linux and Windows. It omits automated remote-control servers, remote SOCKS forwarding, pass-the-hash and raw ticket import, managed payload loaders, and security bypass helpers.
 
 ## Quick start
 
@@ -16,8 +12,8 @@ Also includes resumable/compressed transfers, proxy support, JSON output and rem
 # The password prompt is hidden.
 evil-winrm-rs -i windows.example.test -u 'DOMAIN\user'
 
-# HTTPS
-evil-winrm-rs -i windows.example.test -u 'DOMAIN\user' --ssl
+# HTTPS with server certificate verification
+evil-winrm-rs -i windows.example.test -u 'DOMAIN\user' --ssl --verify-tls
 
 evil-winrm-rs --help
 ```
@@ -38,9 +34,18 @@ Use `interactive` when a program needs console input. Input is line-based, and c
 
 ## Install
 
-Download the Linux or Windows x64 archive from [releases](https://github.com/botnetbuddies/evil-winrm-rs/releases/latest), extract it, and put the executable on your `PATH`. All features are included; Windows packages use static OpenSSL.
+Linux release archives are built natively for x86-64 and ARM64; Windows archives are x64. Linux release packages require glibc 2.39+, OpenSSL 3, and Kerberos/GSSAPI runtime libraries. Windows packages use static OpenSSL.
 
-Linux packages need glibc 2.39+, OpenSSL 3 and Kerberos/GSSAPI runtime libraries. Source builds also need the .NET 8 SDK to compile the native console bridge. See [build and install](https://github.com/botnetbuddies/evil-winrm-rs/wiki/Build-and-install) for feature selection and Docker.
+### Build on Linux ARM64
+
+On a 64-bit ARM Linux host (`uname -m` reports `aarch64`), install Rust 1.98 or newer and the .NET 8 SDK. On Ubuntu, install `build-essential`, `pkg-config`, `libclang-dev`, `libkrb5-dev`, and `libssl-dev`. Then run:
+
+```sh
+cargo build --release --locked --all-features --target aarch64-unknown-linux-gnu
+target/aarch64-unknown-linux-gnu/release/evil-winrm-rs --version
+```
+
+The target is the local client's architecture. Remote console programs still run on the Windows host and must be compatible with that host.
 
 ## Credits and license
 

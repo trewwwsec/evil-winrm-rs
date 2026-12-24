@@ -11,22 +11,35 @@ import tempfile
 import tomllib
 import zipfile
 
+PLATFORMS = {
+    "x86_64-unknown-linux-gnu": ("linux-x86_64", "Linux x64"),
+    "aarch64-unknown-linux-gnu": ("linux-arm64", "Linux ARM64"),
+    "x86_64-pc-windows-gnu": ("windows-x86_64", "Windows x64"),
+}
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--binary", type=Path, required=True)
-    parser.add_argument("--target", choices=("x86_64-unknown-linux-gnu", "x86_64-pc-windows-gnu"), required=True)
+    parser.add_argument("--target", choices=PLATFORMS, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    version = tomllib.loads((args.source / "Cargo.toml").read_text())["package"]["version"]
+    manifest = tomllib.loads((args.source / "Cargo.toml").read_text())["package"]
+    version = manifest["version"]
+    repository = os.environ.get("GITHUB_REPOSITORY")
+    source_url = (
+        f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repository}"
+        if repository
+        else manifest["repository"]
+    )
     tag = os.environ.get("RELEASE_TAG") or f"v{version}"
     if tag != f"v{version}":
         parser.error(f"tag {tag!r} does not match Cargo version {version!r}")
     commit = subprocess.check_output(["git", "-C", str(args.source), "rev-parse", "HEAD"], text=True).strip()
     timestamp = int(subprocess.check_output(["git", "-C", str(args.source), "log", "-1", "--format=%ct"], text=True))
     windows = args.target.endswith("windows-gnu")
-    platform = "windows-x86_64" if windows else "linux-x86_64"
+    platform, label = PLATFORMS[args.target]
     name = f"evil-winrm-rs-{tag}-{platform}"
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ewr-package-") as temporary:
@@ -44,17 +57,16 @@ def main():
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(license, destination)
         runtime = (
-            "Windows x64. OpenSSL is linked statically; no OpenSSL installation is needed.\n"
+            f"{label}. OpenSSL is linked statically; no OpenSSL installation is needed.\n"
             if windows else
-            "Linux x64, glibc 2.39+, OpenSSL 3 and MIT Kerberos/GSSAPI runtime libraries.\n"
+            f"{label}, glibc 2.39+, OpenSSL 3 and MIT Kerberos/GSSAPI runtime libraries.\n"
         )
         command = ".\\evil-winrm-rs.exe" if windows else "./evil-winrm-rs"
         (package / "README.txt").write_text(
             f"evil-winrm-rs {tag}\n\n{runtime}"
             "All Cargo features are enabled. No Rust compiler, Ruby or Python runtime is needed.\n\n"
             f"{command} --help\n{command} -i windows.example.test -u user\n\n"
-            "Documentation: https://github.com/botnetbuddies/evil-winrm-rs/wiki\n"
-            f"Source: https://github.com/botnetbuddies/evil-winrm-rs/tree/{commit}\n"
+            f"Source and documentation: {source_url}/tree/{commit}\n"
             f"Target: {args.target}\n", encoding="utf-8"
         )
         if windows:

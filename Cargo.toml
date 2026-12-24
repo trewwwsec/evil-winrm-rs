@@ -4,8 +4,7 @@ version = "0.2.0"
 edition = "2024"
 rust-version = "1.98"
 description = "An interactive WinRM shell with persistent PowerShell sessions"
-repository = "https://github.com/botnetbuddies/evil-winrm-rs"
-documentation = "https://github.com/botnetbuddies/evil-winrm-rs/wiki"
+repository = "https://github.com/trewwwsec/evil-winrm-rs"
 license = "LGPL-3.0-or-later"
 default-run = "evil-winrm-rs"
 
@@ -16,11 +15,10 @@ exclude = ["vendor/psrp-rs", "vendor/rustyline", "vendor/reqwest"]
 resolver = "3"
 
 [features]
-default = ["kerberos", "mcp", "credssp", "pkcs12"]
+default = ["kerberos", "credssp", "pkcs12"]
 kerberos = ["winrm-rs/kerberos", "dep:kerberos-cache"]
 credssp = ["winrm-rs/credssp"]
 pkcs12 = ["winrm-rs/pkcs12"]
-mcp = ["dep:rmcp", "dep:axum", "dep:schemars"]
 
 [dependencies]
 anyhow = "1"
@@ -38,7 +36,7 @@ indicatif = "0.18"
 md-5 = "0.11"
 psrp-rs = "=2.0.2"
 rpassword = "7"
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "socks", "json", "stream"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "socks"] }
 # Cooperative terminal signal handling leaves SIGINT available to Tokio while
 # a remote pipeline is running.
 rustyline = { version = "17", features = ["derive", "signal-hook"] }
@@ -47,18 +45,11 @@ serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }
 tokio-util = "0.7"
-tokio-stream = "0.1"
-http-body-util = "0.1"
-bytes = "1"
-secrecy = "0.10"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4"] }
 winrm-rs = "=1.2.2"
 zeroize = "1"
-axum = { version = "0.8", optional = true }
-rmcp = { version = "=3.6.0", optional = true, features = ["transport-streamable-http-server"] }
-schemars = { version = "1", optional = true }
 
 [patch.crates-io]
 reqwest = { path = "vendor/reqwest" }
@@ -67,7 +58,7 @@ psrp-rs = { path = "vendor/psrp-rs" }
 rustyline = { path = "vendor/rustyline" }
 
 [dev-dependencies]
-rskrb5 = { version = "=0.2.0", default-features = false }
+axum = "0.8"
 roxmltree = "0.21"
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 
@@ -75,6 +66,5 @@ reqwest = { version = "0.13", default-features = false, features = ["json"] }
 lto = false
 strip = true
 
-
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.30", features = ["process"] }
+nix = "0.30"

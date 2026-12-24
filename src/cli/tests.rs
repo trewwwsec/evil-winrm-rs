@@ -10,41 +10,6 @@ fn tls_selects_5986_and_custom_port_wins() {
     assert_eq!(args.connection().unwrap().1.port, 12345);
 }
 #[test]
-fn hash_forms_validate_without_treating_a_hash_as_a_password() {
-    assert_eq!(
-        parse_hash("00000000000000000000000000000000:a4f49c406510bdcab6824ee7c30fd852").unwrap(),
-        parse_hash("a4f49c406510bdcab6824ee7c30fd852").unwrap()
-    );
-    for hash in [
-        "short",
-        "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
-        "éééééééééééééééé",
-    ] {
-        assert!(parse_hash(hash).is_err());
-    }
-}
-#[test]
-fn password_and_hash_conflict() {
-    assert!(
-        Cli::try_parse_from([
-            "ewr",
-            "-i",
-            "host",
-            "-u",
-            "user",
-            "-p",
-            "secret",
-            "-H",
-            "a4f49c406510bdcab6824ee7c30fd852"
-        ])
-        .is_err()
-    );
-}
-#[test]
-fn mcp_mode_needs_no_target() {
-    assert!(Cli::try_parse_from(["ewr", "--mcp"]).is_ok());
-}
-#[test]
 fn operational_options_validate_and_password_file_preserves_spaces() {
     for flags in [
         vec!["--env", "NOVALUE"],

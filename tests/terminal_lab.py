@@ -1,6 +1,5 @@
 """Opted-in Linux terminal checks; requires WINRM_HOST/USER/PASSWORD and a release build.
 Set WINRM_TLS=1 for HTTPS. WINRM_TERMINAL_ARTIFACT_DIR preserves logs when set.
-Set WINRM_BROKER_STATE to exercise the interactive broker adapter.
 """
 
 from pathlib import Path
@@ -47,12 +46,10 @@ scripts.mkdir(exist_ok=True)
 (scripts / "local a's script.ps1").write_text("Write-Output ('LOCAL'+'-SCRIPT-LOADED')")
 (scripts / "module probe.psm1").write_text("function Test-EwrModuleProbe { 'MODULE'+'-LOADED' }; 'MODULE'+'-READY'")
 (scripts / "data probe.psd1").write_text("@{Value='DATA-READY'}")
-executables = terminal_dir / "executables"
-executables.mkdir(exist_ok=True)
-executable_prefix = "ewr-complete-" + uuid.uuid4().hex
-cwd_executable = Path.cwd() / (executable_prefix + "-cwd.exe")
-cwd_executable.write_bytes(b"")
-(executables / (executable_prefix + "-configured.exe")).write_bytes(b"")
+script_prefix = "ewr-complete-" + uuid.uuid4().hex
+cwd_script = Path.cwd() / (script_prefix + "-cwd.ps1")
+cwd_script.write_bytes(b"")
+(scripts / (script_prefix + "-configured.ps1")).write_bytes(b"")
 
 if download.exists():
     download.unlink()
@@ -69,8 +66,6 @@ if pid == 0:
         binary,
         [
             binary,
-            *(["--broker", "--daemon-state", os.environ["WINRM_BROKER_STATE"]]
-              if os.environ.get("WINRM_BROKER_STATE") else []),
             "-i",
             host,
             "-u",
@@ -83,7 +78,6 @@ if pid == 0:
             str(transcript),
             "--scripts",
             str(scripts),
-            "--executables", str(executables),
         ],
         env,
     )
@@ -281,11 +275,12 @@ try:
     assert "filter-directory" in folders and "filter-file.txt" not in folders
     for filename in ("filter.ps1", "filter.dll", "filter.exe", "filter.txt"):
         (terminal_dir / filename).write_text("Write-Output ('TILDE'+'-SCRIPT-OK')")
-    for command_name, expected, excluded in (("loadps", "filter.ps1", ("filter.dll", "filter.exe")), ("loaddll", "filter.dll", ("filter.ps1", "filter.exe")), ("runexe", "filter.exe", ("filter.ps1", "filter.dll"))):
-        choices = completion(command_name + " '" + str(terminal_dir) + "/filter")
-        assert expected in choices and all(other not in choices for other in excluded)
-    choices = completion("runexe " + executable_prefix)
-    assert executable_prefix + "-cwd.exe" in choices and executable_prefix + "-configured.exe" in choices
+    choices = completion("loadps '" + str(terminal_dir) + "/filter")
+    assert "filter.ps1" in choices and all(
+        other not in choices for other in ("filter.dll", "filter.exe", "filter.txt")
+    )
+    choices = completion("loadps " + script_prefix)
+    assert script_prefix + "-cwd.ps1" in choices and script_prefix + "-configured.ps1" in choices
     # A manually typed tilde is expanded by dispatch, independently of completion.
     with tempfile.TemporaryDirectory(prefix="ewr-tilde-", dir=Path.home()) as home_fixture:
         script_file = Path(home_fixture) / "tilde.ps1"
@@ -397,7 +392,7 @@ try:
     (terminal_dir / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     print("\n".join(results))
 finally:
-    cwd_executable.unlink(missing_ok=True)
+    cwd_script.unlink(missing_ok=True)
     (terminal_dir / "terminal-capture.txt").write_text(redact(seen))
     if not reaped:
         try:

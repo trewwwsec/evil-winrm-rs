@@ -30,7 +30,6 @@ pub(super) struct ShellHelper {
     pub(super) runtime: tokio::runtime::Handle,
     pub(super) remote_paths: bool,
     pub(super) scripts: Option<PathBuf>,
-    pub(super) executables: Option<PathBuf>,
     pub(super) cwd: String,
     pub(super) remote_cache: RefCell<HashMap<(String, String), RemoteListing>>,
 }
@@ -65,31 +64,19 @@ impl Completer for ShellHelper {
             .unwrap_or("")
             .to_ascii_lowercase();
         let before = text[..start].trim();
-        let local = (matches!(
-            command.as_str(),
-            "upload" | "loadps" | "runps" | "loaddll" | "runexe" | "invoke-binary"
-        ) && parts.len() == 1)
-            || (command == "download" && parts.len() == 2)
-            || (command == "donut-loader"
-                && parts
-                    .last()
-                    .is_some_and(|s| s.eq_ignore_ascii_case("-donutfile")));
+        let local = (matches!(command.as_str(), "upload" | "loadps" | "runps") && parts.len() == 1)
+            || (command == "download" && parts.len() == 2);
         if self.session.jea && !parts.is_empty() && !helper_available(&command, true) {
             return Ok((start, Vec::new()));
         }
         if local {
             let extensions = match command.as_str() {
                 "loadps" | "runps" => SCRIPT_EXTENSIONS,
-                "loaddll" => &["dll"][..],
-                "runexe" | "invoke-binary" => &["exe"][..],
                 _ => &[],
             };
             let mut matches = local_candidates(prefix, extensions);
             let search = match command.as_str() {
                 "loadps" | "runps" => self.scripts.as_ref(),
-                "loaddll" | "runexe" | "invoke-binary" | "donut-loader" => {
-                    self.executables.as_ref()
-                }
                 _ => None,
             };
             if !explicit_remote_path(prefix)

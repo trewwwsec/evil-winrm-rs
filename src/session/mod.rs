@@ -4,8 +4,6 @@ mod host;
 mod limits;
 mod open;
 mod output;
-#[cfg(feature = "mcp")]
-mod remote;
 mod stop;
 mod transport;
 mod worker;
@@ -42,21 +40,6 @@ pub struct Session {
 }
 
 impl Session {
-    #[cfg(feature = "mcp")]
-    pub(crate) fn function_baseline(&self) -> Vec<String> {
-        self.initial_functions.as_ref().clone()
-    }
-    #[cfg(feature = "mcp")]
-    pub(crate) async fn execute_request(
-        &self,
-        text: &str,
-        raw: bool,
-        input: Option<mpsc::Receiver<PsValue>>,
-        status: bool,
-        cancel: CancellationToken,
-    ) -> Result<Output> {
-        self.request_full(text, raw, input, status, cancel).await
-    }
     pub fn is_open(&self) -> bool {
         self.alive.load(Ordering::Acquire)
     }

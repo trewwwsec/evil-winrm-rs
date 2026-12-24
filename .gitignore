@@ -32,7 +32,6 @@ Thumbs.db
 *.key
 *.pfx
 *.p12
-/broker.json
 
 /password*.txt
 /pfx-password*.txt

@@ -91,7 +91,6 @@ pub fn run(runtime: &tokio::runtime::Runtime, session: Session, args: &Cli) -> R
         runtime: runtime.handle().clone(),
         remote_paths: !args.no_rpath_completion,
         scripts: args.scripts.clone(),
-        executables: args.executables.clone(),
         cwd: String::new(),
         remote_cache: RefCell::new(HashMap::new()),
     }));
