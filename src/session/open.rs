@@ -2,12 +2,12 @@
 use super::{Output, host::HostBuffer, limits::OutputBudget, transport::Transport};
 #[cfg(feature = "kerberos")]
 use anyhow::Context;
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use psrp_rs::{Pipeline, RunspacePool};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::{error::Error, io};
+use std::{error::Error, fmt, io};
 use winrm_rs::{WinrmClient, WinrmConfig, WinrmCredentials, WinrmError};
 pub(super) struct PreparedClient {
     pub client: WinrmClient,
@@ -141,44 +141,97 @@ pub(super) async fn runspace(
     })
 }
 
+/// Stable diagnostic categories emitted in the CLI's JSON output.
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ConnectionErrorCode {
+    DnsResolution,
+    TcpConnect,
+    TlsHandshake,
+    Authentication,
+    Timeout,
+    Connection,
+    HttpRequest,
+}
+
+impl ConnectionErrorCode {
+    pub(crate) fn from_error(error: &anyhow::Error) -> Option<Self> {
+        error
+            .downcast_ref::<ClassifiedConnectionError>()
+            .map(|failure| failure.code)
+    }
+}
+
+#[derive(Debug)]
+struct ClassifiedConnectionError {
+    code: ConnectionErrorCode,
+    message: String,
+}
+
+impl fmt::Display for ClassifiedConnectionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl Error for ClassifiedConnectionError {}
+
 pub(super) fn connection_error(
     host: &str,
     port: u16,
     use_tls: bool,
     error: anyhow::Error,
 ) -> anyhow::Error {
+    use ConnectionErrorCode as Code;
+
     let scheme = if use_tls { "https" } else { "http" };
     let endpoint = if host.contains(':') && !host.starts_with('[') {
         format!("{scheme}://[{}]:{port}", host.escape_debug())
     } else {
         format!("{scheme}://{}:{port}", host.escape_debug())
     };
-    match error.downcast_ref::<WinrmError>() {
+    let (code, message) = match error.downcast_ref::<WinrmError>() {
         Some(WinrmError::Http(http)) => http_connection_error(http, &endpoint),
-        Some(WinrmError::TcpConnect(cause)) => {
-            anyhow!("TCP connection to {endpoint} failed: {cause}")
-        }
-        Some(WinrmError::TlsHandshake(cause)) => {
-            anyhow!("TLS handshake while connecting to {endpoint} failed: {cause}")
-        }
+        Some(WinrmError::TcpConnect(cause)) => (
+            Code::TcpConnect,
+            format!("TCP connection to {endpoint} failed: {cause}"),
+        ),
+        Some(WinrmError::TlsHandshake(cause)) => (
+            Code::TlsHandshake,
+            format!("TLS handshake while connecting to {endpoint} failed: {cause}"),
+        ),
         // Some authentication errors carry an arbitrary server response body.
         // Do not echo it, since it may contain credentials or tokens.
-        Some(WinrmError::AuthFailed(_) | WinrmError::Ntlm(_) | WinrmError::CredSsp(_)) => {
-            anyhow!("WinRM authentication negotiation failed at {endpoint}")
-        }
-        _ => error.context(format!("opening WinRM session at {endpoint}")),
-    }
+        Some(WinrmError::AuthFailed(_) | WinrmError::Ntlm(_) | WinrmError::CredSsp(_)) => (
+            Code::Authentication,
+            format!("WinRM authentication negotiation failed at {endpoint}"),
+        ),
+        _ => return error.context(format!("opening WinRM session at {endpoint}")),
+    };
+    ClassifiedConnectionError { code, message }.into()
 }
 
-fn http_connection_error(error: &reqwest::Error, endpoint: &str) -> anyhow::Error {
+fn http_connection_error(error: &reqwest::Error, endpoint: &str) -> (ConnectionErrorCode, String) {
+    use ConnectionErrorCode as Code;
+
     if let Some(status) = error.status() {
         return match status.as_u16() {
-            401 | 403 => anyhow!("WinRM authentication failed at {endpoint}: HTTP {status}"),
-            _ => anyhow!("WinRM request to {endpoint} returned HTTP {status}"),
+            401 | 403 => (
+                Code::Authentication,
+                format!("WinRM authentication failed at {endpoint}: HTTP {status}"),
+            ),
+            _ => (
+                Code::HttpRequest,
+                format!("WinRM request to {endpoint} returned HTTP {status}"),
+            ),
         };
     }
     if error.is_dns() {
-        return anyhow!("DNS lookup failed for WinRM endpoint {endpoint}");
+        return (
+            Code::DnsResolution,
+            format!("DNS lookup failed for WinRM endpoint {endpoint}"),
+        );
     }
 
     let mut source = error.source();
@@ -186,7 +239,10 @@ fn http_connection_error(error: &reqwest::Error, endpoint: &str) -> anyhow::Erro
     while let Some(cause) = source {
         let io_error = cause.downcast_ref::<io::Error>();
         if let Some(tls_error) = cause.downcast_ref::<rustls::Error>() {
-            return anyhow!("TLS handshake while connecting to {endpoint} failed: {tls_error}");
+            return (
+                Code::TlsHandshake,
+                format!("TLS handshake while connecting to {endpoint} failed: {tls_error}"),
+            );
         }
         if let Some(io_error) = io_error.filter(|io| io.raw_os_error().is_some()) {
             socket_error = Some(io_error);
@@ -200,12 +256,25 @@ fn http_connection_error(error: &reqwest::Error, endpoint: &str) -> anyhow::Erro
     }
 
     match (error.is_connect(), error.is_timeout(), socket_error) {
-        (true, true, _) => anyhow!("Connection to WinRM endpoint {endpoint} timed out"),
-        (true, false, Some(socket_error)) => {
-            anyhow!("TCP connection to {endpoint} failed: {socket_error}")
-        }
-        (true, false, None) => anyhow!("Connection to WinRM endpoint {endpoint} failed"),
-        (false, true, _) => anyhow!("WinRM request to {endpoint} timed out"),
-        (false, false, _) => anyhow!("WinRM HTTP request to {endpoint} failed"),
+        (true, true, _) => (
+            Code::Timeout,
+            format!("Connection to WinRM endpoint {endpoint} timed out"),
+        ),
+        (true, false, Some(socket_error)) => (
+            Code::TcpConnect,
+            format!("TCP connection to {endpoint} failed: {socket_error}"),
+        ),
+        (true, false, None) => (
+            Code::Connection,
+            format!("Connection to WinRM endpoint {endpoint} failed"),
+        ),
+        (false, true, _) => (
+            Code::Timeout,
+            format!("WinRM request to {endpoint} timed out"),
+        ),
+        (false, false, _) => (
+            Code::HttpRequest,
+            format!("WinRM HTTP request to {endpoint} failed"),
+        ),
     }
 }

@@ -8,6 +8,7 @@ mod stop;
 mod transport;
 mod worker;
 use anyhow::{Context, Result, bail};
+pub use open::ConnectionErrorCode;
 pub use output::{ConsoleEvent, Output, render};
 use psrp_rs::{Command, PsValue};
 use std::sync::{

@@ -1,5 +1,5 @@
 //! Stable one-command result envelope for JSON and process exit status.
-use crate::session::Output;
+use crate::session::{ConnectionErrorCode, Output};
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct CommandReport {
@@ -8,6 +8,8 @@ pub struct CommandReport {
     #[serde(flatten)]
     pub output: Output,
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<ConnectionErrorCode>,
 }
 impl CommandReport {
     pub fn new(output: Output, error: Option<String>) -> Self {
@@ -20,10 +22,13 @@ impl CommandReport {
             exit_code,
             output,
             error,
+            error_code: None,
         }
     }
     pub fn failure(error: &anyhow::Error) -> Self {
-        Self::new(Output::default(), Some(format!("{error:#}")))
+        let mut report = Self::new(Output::default(), Some(format!("{error:#}")));
+        report.error_code = ConnectionErrorCode::from_error(error);
+        report
     }
     pub fn process_code(&self, remote: bool) -> i32 {
         if remote {

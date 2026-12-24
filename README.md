@@ -20,6 +20,8 @@ evil-winrm-rs --help
 
 Connection errors show the attempted scheme, host, and port, and identify TCP, TLS, or authentication failures when the cause is known.
 
+With `--json`, classified connection failures also include `error_code`: `dns_resolution`, `tcp_connect`, `tls_handshake`, `authentication`, `timeout`, `connection`, or `http_request`. Successful commands and other failures omit this field; `error` still contains the human-readable message.
+
 Inside the shell, run `menu` for helpers. Tab completes commands and paths; Ctrl+C stops the current command or transfer.
 
 ### Interactive Windows executables

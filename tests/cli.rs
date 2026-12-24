@@ -43,6 +43,7 @@ fn stdin_eof_and_invalid_proxy_return_json_without_a_prompt_or_secret() {
         assert_eq!(json["success"], false);
         assert_eq!(json["exit_code"], 1);
         assert!(json["error"].as_str().unwrap().contains(message));
+        assert!(json.get("error_code").is_none());
         let combined = format!(
             "{}{}",
             String::from_utf8_lossy(&output.stdout),
@@ -74,15 +75,15 @@ async fn reports_connection_stages_without_leaking_credentials() {
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
     socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let port = socket.local_addr().unwrap().port();
-    assert_connection_error(port, "basic", false, "TCP connection").await;
+    assert_connection_error(port, "basic", false, "TCP connection", "tcp_connect").await;
     #[cfg(feature = "credssp")]
-    assert_connection_error(port, "credssp", true, "TCP connection").await;
+    assert_connection_error(port, "credssp", true, "TCP connection", "tcp_connect").await;
 
-    for (auth, tls, expected) in [
-        ("basic", true, "TLS handshake"),
-        ("basic", false, "WinRM authentication"),
+    for (auth, tls, expected, code) in [
+        ("basic", true, "TLS handshake", "tls_handshake"),
+        ("basic", false, "WinRM authentication", "authentication"),
         #[cfg(feature = "credssp")]
-        ("credssp", true, "TLS handshake"),
+        ("credssp", true, "TLS handshake", "tls_handshake"),
     ] {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -121,7 +122,7 @@ async fn reports_connection_stages_without_leaking_credentials() {
                     .unwrap();
             }
         });
-        assert_connection_error(port, auth, tls, expected).await;
+        assert_connection_error(port, auth, tls, expected, code).await;
         tokio::time::timeout(std::time::Duration::from_secs(3), reply)
             .await
             .expect("client did not contact the loopback fixture")
@@ -129,7 +130,13 @@ async fn reports_connection_stages_without_leaking_credentials() {
     }
 }
 
-async fn assert_connection_error(port: u16, auth: &'static str, tls: bool, expected: &str) {
+async fn assert_connection_error(
+    port: u16,
+    auth: &'static str,
+    tls: bool,
+    expected: &str,
+    code: &str,
+) {
     let output = tokio::task::spawn_blocking(move || {
         let port = port.to_string();
         let mut flags = vec![
@@ -153,6 +160,7 @@ async fn assert_connection_error(port: u16, auth: &'static str, tls: bool, expec
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["success"], false);
     assert_eq!(report["exit_code"], 1);
+    assert_eq!(report["error_code"], code, "{report}");
     let error = report["error"].as_str().unwrap();
     assert!(error.contains(expected), "{error}");
     let scheme = if tls { "https" } else { "http" };
