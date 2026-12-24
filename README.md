@@ -34,7 +34,7 @@ Use `interactive` when a program needs console input. Input is line-based, and c
 
 ## Install
 
-Linux release archives are built natively for x86-64 and ARM64; Windows archives are x64. Linux release packages require glibc 2.39+, OpenSSL 3, and Kerberos/GSSAPI runtime libraries. Windows packages use static OpenSSL.
+Linux release archives are built natively for x86-64 and ARM64; Windows archives are x64. The ARM64 release is built and smoke-tested on Debian Bookworm (glibc 2.36+). The Linux x86-64 release requires glibc 2.39+. Both Linux releases need OpenSSL 3 and Kerberos/GSSAPI runtime libraries. Windows packages use static OpenSSL.
 
 ### Build on Linux ARM64
 

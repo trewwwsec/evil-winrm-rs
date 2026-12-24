@@ -59,6 +59,7 @@ jobs:
             runner: ubuntu-24.04
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
+            bookworm: true
           - target: x86_64-pc-windows-gnu
             runner: ubuntu-24.04
     runs-on: ${{ matrix.runner }}
@@ -77,13 +78,15 @@ jobs:
               raise SystemExit(f'Tag {tag} does not match Cargo version {version}')
           PY
       - uses: dtolnay/rust-toolchain@1.99.0
+        if: ${{ !matrix.bookworm }}
         with:
           targets: ${{ matrix.target }}
       - uses: actions/setup-dotnet@v6
+        if: ${{ !matrix.bookworm }}
         with:
           dotnet-version: '8.0.x'
       - name: Install Linux build dependencies
-        if: endsWith(matrix.target, '-linux-gnu')
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libkrb5-dev libclang-dev libssl-dev pkg-config
@@ -91,6 +94,7 @@ jobs:
         if: matrix.target == 'x86_64-pc-windows-gnu'
         run: bash .github/scripts/setup-windows-cross.sh
       - name: Normalize source paths
+        if: ${{ !matrix.bookworm }}
         run: |
           flags="--remap-path-prefix=$HOME=/build"
           if [ '${{ matrix.target }}' = 'x86_64-pc-windows-gnu' ]; then
@@ -98,17 +102,28 @@ jobs:
           fi
           echo "RUSTFLAGS=$flags" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !matrix.bookworm }}
         with:
           shared-key: release-${{ matrix.target }}
           cache-on-failure: true
       - name: Build all features
+        if: ${{ !matrix.bookworm }}
         run: cargo build --release --locked --all-features --target '${{ matrix.target }}'
-      - name: Check Linux executable
-        if: endsWith(matrix.target, '-linux-gnu')
+      - name: Build and check ARM64 on Debian Bookworm
+        if: matrix.bookworm
         run: |
-          if [ '${{ matrix.target }}' = 'aarch64-unknown-linux-gnu' ]; then
-            test "$(uname -m)" = aarch64
-          fi
+          test "$(uname -m)" = aarch64
+          image=evil-winrm-rs:release-arm64
+          docker build --platform linux/arm64 --tag "$image" .
+          docker run --rm --network none "$image" --version
+          docker run --rm --network none "$image" --help
+          mkdir -p target/aarch64-unknown-linux-gnu/release
+          binary=target/aarch64-unknown-linux-gnu/release/evil-winrm-rs
+          docker run --rm --network none --entrypoint /bin/cat "$image" /usr/local/bin/evil-winrm-rs > "$binary"
+          chmod +x "$binary"
+      - name: Check Linux executable
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
           binary='target/${{ matrix.target }}/release/evil-winrm-rs'
           "$binary" --version
           "$binary" --help

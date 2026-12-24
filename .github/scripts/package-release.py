@@ -12,9 +12,9 @@ import tomllib
 import zipfile
 
 PLATFORMS = {
-    "x86_64-unknown-linux-gnu": ("linux-x86_64", "Linux x64"),
-    "aarch64-unknown-linux-gnu": ("linux-arm64", "Linux ARM64"),
-    "x86_64-pc-windows-gnu": ("windows-x86_64", "Windows x64"),
+    "x86_64-unknown-linux-gnu": ("linux-x86_64", "Linux x64", "2.39"),
+    "aarch64-unknown-linux-gnu": ("linux-arm64", "Linux ARM64", "2.36"),
+    "x86_64-pc-windows-gnu": ("windows-x86_64", "Windows x64", None),
 }
 
 
@@ -39,7 +39,7 @@ def main():
     commit = subprocess.check_output(["git", "-C", str(args.source), "rev-parse", "HEAD"], text=True).strip()
     timestamp = int(subprocess.check_output(["git", "-C", str(args.source), "log", "-1", "--format=%ct"], text=True))
     windows = args.target.endswith("windows-gnu")
-    platform, label = PLATFORMS[args.target]
+    platform, label, glibc = PLATFORMS[args.target]
     name = f"evil-winrm-rs-{tag}-{platform}"
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ewr-package-") as temporary:
@@ -59,7 +59,7 @@ def main():
         runtime = (
             f"{label}. OpenSSL is linked statically; no OpenSSL installation is needed.\n"
             if windows else
-            f"{label}, glibc 2.39+, OpenSSL 3 and MIT Kerberos/GSSAPI runtime libraries.\n"
+            f"{label}, glibc {glibc}+, OpenSSL 3 and MIT Kerberos/GSSAPI runtime libraries.\n"
         )
         command = ".\\evil-winrm-rs.exe" if windows else "./evil-winrm-rs"
         (package / "README.txt").write_text(
